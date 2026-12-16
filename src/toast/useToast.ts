@@ -1,15 +1,6 @@
 import {reactive} from 'vue'
 
-export interface ToastOptions {
-  title?: string
-  body: string
-  variant?: string
-  delay?: number
-}
-
-export interface ToastEntry extends ToastOptions {
-  id: number
-}
+import type {ToastEntry, ToastOptions} from './types'
 
 // Module-level singleton queue — shared across all useToast() calls
 const queue = reactive<ToastEntry[]>([])
@@ -22,24 +13,25 @@ let nextId = 0
  *   const toast = useToast()
  *   toast.success('Saved!')
  *   toast.error('Something went wrong')
+ *
+ * The queue is rendered by `<BsToaster>`; mount one in the app. An entry stays in the queue
+ * until its toast has finished hiding, whether it timed out, was closed or was dismissed.
  */
 export function useToast() {
   function push(opts: ToastOptions): number {
     const id = ++nextId
-    queue.push({...opts, id})
-
-    const delay = opts.delay ?? 5000
-    if (delay > 0) {
-      setTimeout(() => {
-        const idx = queue.findIndex((t) => t.id === id)
-        if (idx !== -1) queue.splice(idx, 1)
-      }, delay + 500)
-    }
-
+    queue.push({...opts, id, show: true})
     return id
   }
 
+  /** Hides a toast. It leaves the queue when its hide transition ends. */
   function dismiss(id: number) {
+    const entry = queue.find((t) => t.id === id)
+    if (entry) entry.show = false
+  }
+
+  /** Takes a toast out of the queue at once, without a transition. */
+  function remove(id: number) {
     const idx = queue.findIndex((t) => t.id === id)
     if (idx !== -1) queue.splice(idx, 1)
   }
@@ -60,5 +52,5 @@ export function useToast() {
   const warning = (body: string, o?: Partial<ToastOptions>) =>
     push({body, variant: 'warning', title: 'Warning', ...o})
 
-  return {push, dismiss, clear, success, error, info, warning, queue}
+  return {push, dismiss, remove, clear, success, error, info, warning, queue}
 }

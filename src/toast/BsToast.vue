@@ -2,6 +2,7 @@
 import type {Toast} from 'bootstrap'
 import {ref, computed, watch, nextTick, onMounted, onBeforeUnmount} from 'vue'
 
+import {bindEvents} from '../core/events'
 import {useBootstrapInstance} from '../core/useBootstrap'
 
 const props = withDefaults(
@@ -11,6 +12,7 @@ const props = withDefaults(
     delay?: number
     variant?: string
     simple?: boolean
+    noCloseButton?: boolean
   }>(),
   {
     modelValue: false,
@@ -18,6 +20,7 @@ const props = withDefaults(
     delay: 5000,
     variant: '',
     simple: false,
+    noCloseButton: false,
   }
 )
 
@@ -35,53 +38,36 @@ const bsOptions = ref({
   delay: props.delay,
 })
 
-const {instance, isReady} = useBootstrapInstance<Toast>(elRef, 'Toast', bsOptions)
+const {instance} = useBootstrapInstance<Toast>(elRef, 'Toast', bsOptions)
+
+const show = () => instance.value?.show()
+const hide = () => instance.value?.hide()
 
 watch(
   () => props.modelValue,
-  async (show) => {
+  async (value) => {
     await nextTick()
-    if (!instance.value) return
-    const inst = instance.value as any
-    if (show) inst.show()
-    else inst.hide()
+    if (value) show()
+    else hide()
   }
 )
 
-// Show toast once the Bootstrap instance exists (after mount)
-watch(isReady, (ready) => {
-  if (ready && props.modelValue) {
-    ;(instance.value as any)?.show()
-  }
-})
-
-const eventHandlers: Array<[string, EventListener]> = []
+let unbind = () => {}
 
 onMounted(() => {
-  if (!elRef.value) return
-  const events = ['show', 'shown', 'hide', 'hidden'] as const
-  for (const evt of events) {
-    const eventName = evt + '.bs.toast'
-    const handler = (e: Event) => {
-      elRef.value!.dataset.status = evt
-      emit(evt as any, e)
-      if (evt === 'shown') emit('update:modelValue', true)
-      if (evt === 'hidden') emit('update:modelValue', false)
-    }
-    elRef.value.addEventListener(eventName, handler)
-    eventHandlers.push([eventName, handler])
-  }
+  const el = elRef.value
+  if (!el) return
+  unbind = bindEvents(el, 'toast', ['show', 'shown', 'hide', 'hidden'] as const, (evt, e) => {
+    el.dataset.status = evt
+    emit(evt as 'show', e)
+    if (evt === 'shown') emit('update:modelValue', true)
+    if (evt === 'hidden') emit('update:modelValue', false)
+  })
+
+  if (props.modelValue) show()
 })
 
-onBeforeUnmount(() => {
-  if (!elRef.value) return
-  for (const [eventName, handler] of eventHandlers) {
-    elRef.value.removeEventListener(eventName, handler)
-  }
-})
-
-const show = () => (instance.value as any)?.show()
-const hide = () => (instance.value as any)?.hide()
+onBeforeUnmount(() => unbind())
 
 defineExpose({show, hide})
 
@@ -101,7 +87,13 @@ const toastClasses = computed(() =>
   >
     <div class="d-flex">
       <div class="toast-body"><slot /></div>
-      <button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast" />
+      <button
+        v-if="!noCloseButton"
+        type="button"
+        class="btn-close me-2 m-auto"
+        aria-label="Close"
+        data-bs-dismiss="toast"
+      />
     </div>
   </div>
 
@@ -117,7 +109,13 @@ const toastClasses = computed(() =>
       <slot name="header">
         <strong class="me-auto">{{ title }}</strong>
       </slot>
-      <button type="button" class="btn-close" data-bs-dismiss="toast" />
+      <button
+        v-if="!noCloseButton"
+        type="button"
+        class="btn-close"
+        aria-label="Close"
+        data-bs-dismiss="toast"
+      />
     </div>
     <div class="toast-body"><slot /></div>
   </div>

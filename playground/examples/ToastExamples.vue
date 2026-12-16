@@ -8,6 +8,16 @@ const toast = useToast()
 
 const showManual = ref(false)
 const showSimple = ref(false)
+const pinned = ref<number | null>(null)
+
+function pin() {
+  pinned.value = toast.push({body: 'Stays until dismissed.', delay: 0, noCloseButton: true})
+}
+
+function unpin() {
+  if (pinned.value !== null) toast.dismiss(pinned.value)
+  pinned.value = null
+}
 </script>
 
 <template>
@@ -15,8 +25,9 @@ const showSimple = ref(false)
     <section>
       <h3 class="h5">Queue via <code>useToast()</code></h3>
       <p class="text-body-secondary small mb-3">
-        The <code>useToast()</code> singleton queues toasts rendered by the global
-        <code>BsToastContainer</code> in <code>App.vue</code>.
+        The <code>useToast()</code> singleton queues toasts, rendered by the single
+        <code>BsToaster</code> in <code>App.vue</code>. A toast leaves the queue when it has
+        finished hiding.
       </p>
       <div class="d-flex gap-2 flex-wrap">
         <button class="btn btn-success" @click="toast.success('Operation succeeded')">
@@ -30,6 +41,23 @@ const showSimple = ref(false)
           warning()
         </button>
         <button class="btn btn-outline-secondary" @click="toast.clear()">clear()</button>
+      </div>
+    </section>
+
+    <section>
+      <h3 class="h5">Persistent toast &amp; <code>dismiss(id)</code></h3>
+      <p class="text-body-secondary small mb-3">
+        <code>delay: 0</code> keeps a toast until it is dismissed; <code>noCloseButton</code> leaves
+        that to the app. <code>push()</code> returns the id to dismiss. A toast without a title uses
+        the simple layout.
+      </p>
+      <div class="d-flex gap-2 flex-wrap">
+        <button class="btn btn-outline-primary" :disabled="pinned !== null" @click="pin">
+          push({delay: 0, noCloseButton: true})
+        </button>
+        <button class="btn btn-outline-secondary" :disabled="pinned === null" @click="unpin">
+          dismiss(id)
+        </button>
       </div>
     </section>
 

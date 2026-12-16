@@ -2,8 +2,7 @@
 import {ref} from 'vue'
 
 import 'bootstrap/dist/css/bootstrap.min.css'
-import {BsToast, BsToastContainer} from '../src/toast/index'
-import {useToast} from '../src/toast/useToast'
+import {BsToaster} from '../src/toast/index'
 import CollapseExamples from './examples/CollapseExamples.vue'
 import DropdownExamples from './examples/DropdownExamples.vue'
 import ModalExamples from './examples/ModalExamples.vue'
@@ -19,7 +18,6 @@ const tabs = [
 type TabId = (typeof tabs)[number]['id']
 
 const active = ref<TabId>('dropdown')
-const toast = useToast()
 </script>
 
 <template>
@@ -46,17 +44,7 @@ const toast = useToast()
       <component :is="t.component" v-if="active === t.id" />
     </template>
 
-    <BsToastContainer position="bottom-end">
-      <BsToast
-        v-for="t in toast.queue"
-        :key="t.id"
-        :title="t.title"
-        :variant="t.variant"
-        :delay="t.delay ?? 5000"
-        model-value
-      >
-        {{ t.body }}
-      </BsToast>
-    </BsToastContainer>
+    <!-- Renders every toast pushed through useToast(), from any tab. -->
+    <BsToaster position="bottom-end" />
   </div>
 </template>

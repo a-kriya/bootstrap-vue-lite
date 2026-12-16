@@ -1,25 +1,21 @@
 <script setup lang="ts">
 import {computed} from 'vue'
 
+import type {ToastPosition} from './types'
+
+// The root is a <Teleport>, so attributes are forwarded to `.toast-container` explicitly.
+defineOptions({inheritAttrs: false})
+
 const props = withDefaults(
   defineProps<{
-    position?:
-      | 'top-start'
-      | 'top-center'
-      | 'top-end'
-      | 'middle-start'
-      | 'middle-center'
-      | 'middle-end'
-      | 'bottom-start'
-      | 'bottom-center'
-      | 'bottom-end'
+    position?: ToastPosition
   }>(),
   {
     position: 'top-end',
   }
 )
 
-const positionMap: Record<string, string> = {
+const positionMap: Record<ToastPosition, string> = {
   'top-start': 'top-0 start-0',
   'top-center': 'top-0 start-50 translate-middle-x',
   'top-end': 'top-0 end-0',
@@ -36,7 +32,11 @@ const posClasses = computed(() => positionMap[props.position] ?? positionMap['to
 
 <template>
   <Teleport to="body">
-    <div :class="'toast-container position-fixed p-3 ' + posClasses" style="z-index: 1090">
+    <div
+      v-bind="$attrs"
+      :class="'toast-container position-fixed p-3 ' + posClasses"
+      style="z-index: 1090"
+    >
       <slot />
     </div>
   </Teleport>
