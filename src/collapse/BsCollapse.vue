@@ -2,6 +2,7 @@
 import type {Collapse} from 'bootstrap'
 import {ref, watch, onMounted, onBeforeUnmount} from 'vue'
 
+import {bindEvents} from '../core/events'
 import {useBootstrapInstance} from '../core/useBootstrap'
 
 const props = withDefaults(
@@ -9,11 +10,17 @@ const props = withDefaults(
     modelValue?: boolean
     horizontal?: boolean
     tag?: string
+    /**
+     * Bootstrap's `parent` option: opening this collapse closes the other open collapses
+     * under that element (accordion behaviour). Read once, when the collapse is created.
+     */
+    parent?: string | Element
   }>(),
   {
     modelValue: false,
     horizontal: false,
     tag: 'div',
+    parent: undefined,
   }
 )
 
@@ -27,43 +34,41 @@ const emit = defineEmits<{
 
 const elRef = ref<HTMLElement | null>(null)
 
-// `toggle: props.modelValue` tells Bootstrap to animate open on init when the
-// initial model is true — the template purposely does NOT bind `.show`, since
-// Bootstrap owns that class during transitions.
-const bsOptions = ref({toggle: props.modelValue})
+// Mirrors Bootstrap's `show` class, so that a class change coming from the parent does not
+// remove it (Vue rewrites the whole class attribute). It follows `shown` and `hidden`, the
+// points at which Bootstrap has finished swapping its own transition classes. A collapse
+// whose model starts true is rendered open, without an opening animation.
+const isShown = ref(props.modelValue)
 
 // True between Bootstrap's `show`/`shown` and `hide`/`hidden` events. Used by
 // the watcher to reject mid-transition changes.
 const isTransitioning = ref(false)
 
-const {instance} = useBootstrapInstance<Collapse>(elRef, 'Collapse', bsOptions)
+const {instance} = useBootstrapInstance<Collapse>(elRef, 'Collapse', {
+  toggle: false,
+  ...(props.parent ? {parent: props.parent} : {}),
+})
 
-const eventHandlers: Array<[string, EventListener]> = []
+let unbind = () => {}
 
 onMounted(() => {
-  if (!elRef.value) return
-  const events = ['show', 'shown', 'hide', 'hidden'] as const
-  for (const evt of events) {
-    const eventName = evt + '.bs.collapse'
-    const handler = (e: Event) => {
-      elRef.value!.dataset.status = evt
-      if (evt === 'show' || evt === 'hide') isTransitioning.value = true
-      if (evt === 'shown' || evt === 'hidden') isTransitioning.value = false
-      emit(evt as any, e)
-      if (evt === 'shown') emit('update:modelValue', true)
-      if (evt === 'hidden') emit('update:modelValue', false)
+  const el = elRef.value
+  if (!el) return
+  if (isShown.value) el.dataset.status = 'shown'
+  unbind = bindEvents(el, 'collapse', ['show', 'shown', 'hide', 'hidden'] as const, (evt, e) => {
+    el.dataset.status = evt
+    if (evt === 'show' || evt === 'hide') isTransitioning.value = true
+    if (evt === 'shown' || evt === 'hidden') {
+      isTransitioning.value = false
+      isShown.value = evt === 'shown'
     }
-    elRef.value.addEventListener(eventName, handler)
-    eventHandlers.push([eventName, handler])
-  }
+    emit(evt as 'show', e)
+    if (evt === 'shown') emit('update:modelValue', true)
+    if (evt === 'hidden') emit('update:modelValue', false)
+  })
 })
 
-onBeforeUnmount(() => {
-  if (!elRef.value) return
-  for (const [eventName, handler] of eventHandlers) {
-    elRef.value.removeEventListener(eventName, handler)
-  }
-})
+onBeforeUnmount(() => unbind())
 
 // Mid-transition v-model changes are rejected to match Bootstrap's native
 // behavior (clicks during a collapse animation are no-ops). To avoid a visible
@@ -102,7 +107,7 @@ defineExpose({show, hide, toggle, isTransitioning})
   <component
     :is="tag"
     ref="elRef"
-    :class="['collapse', horizontal && 'collapse-horizontal']"
+    :class="['collapse', {'collapse-horizontal': horizontal, 'show': isShown}]"
     role="region"
   >
     <slot />

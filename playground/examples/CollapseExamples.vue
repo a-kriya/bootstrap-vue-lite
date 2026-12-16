@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import {ref} from 'vue'
 
-import {BsCollapse} from '../../src/collapse/index'
+import {BsCollapse, useCollapse} from '../../src/collapse/index'
+
+const collapse = useCollapse()
 
 const showBasic = ref(false)
+const showOpen = ref(true)
 const showHorizontal = ref(false)
 const openFaq = ref<number | null>(0)
 
@@ -37,6 +40,19 @@ const faq = [
             It is tree-shakeable and wraps Bootstrap's native <code>Collapse</code> plugin.
           </p>
         </div>
+      </BsCollapse>
+    </section>
+
+    <section>
+      <h3 class="h5">Open on mount</h3>
+      <p class="text-body-secondary small mb-3">
+        A collapse whose model starts <code>true</code> is rendered open, without animating.
+      </p>
+      <button class="btn btn-outline-primary mb-3" @click="showOpen = !showOpen">
+        {{ showOpen ? 'Hide' : 'Show' }} content
+      </button>
+      <BsCollapse id="open-on-mount" v-model="showOpen">
+        <div class="card card-body">Already open when the page loads.</div>
       </BsCollapse>
     </section>
 
@@ -79,6 +95,40 @@ const faq = [
           </BsCollapse>
         </div>
       </div>
+    </section>
+
+    <section class="border-top pt-4">
+      <h3 class="h5">Accordion with <code>parent</code></h3>
+      <p class="text-body-secondary small mb-3">
+        Bootstrap's <code>parent</code> option closes the other open collapses under that element,
+        so each one can keep its own state.
+      </p>
+      <div id="parent-accordion" class="accordion">
+        <div v-for="(item, i) in faq" :key="i" class="accordion-item">
+          <h2 class="accordion-header">
+            <button class="accordion-button" type="button" @click="collapse.toggle('answer-' + i)">
+              {{ item.q }}
+            </button>
+          </h2>
+          <BsCollapse :id="'answer-' + i" parent="#parent-accordion">
+            <div class="accordion-body">{{ item.a }}</div>
+          </BsCollapse>
+        </div>
+      </div>
+    </section>
+
+    <section class="border-top pt-4">
+      <h3 class="h5">Programmatic: <code>useCollapse().toggle(id)</code></h3>
+      <p class="text-body-secondary small mb-3">
+        Toggles a collapse by its <code>id</code>, for a trigger that does not share state with it.
+        A bound <code>v-model</code> still follows.
+      </p>
+      <button class="btn btn-outline-primary mb-3" @click="collapse.toggle('by-id-collapse')">
+        toggle('by-id-collapse')
+      </button>
+      <BsCollapse id="by-id-collapse">
+        <div class="card card-body">Toggled without a <code>v-model</code>.</div>
+      </BsCollapse>
     </section>
   </div>
 </template>

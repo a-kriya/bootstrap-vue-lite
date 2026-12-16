@@ -1,8 +1,9 @@
 import type {App, Plugin} from 'vue'
 
 import BsCollapse from './BsCollapse.vue'
+import {useCollapse} from './useCollapse'
 
-export {BsCollapse}
+export {BsCollapse, useCollapse}
 
 export const CollapsePlugin: Plugin = {
   install(app: App) {
