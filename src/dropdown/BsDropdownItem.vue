@@ -20,23 +20,24 @@ const emit = defineEmits<{
 }>()
 
 function handleClick(e: MouseEvent) {
-  if (!props.disabled) {
-    emit('click', e)
-  }
+  // A link with a real `href` navigates; a placeholder or a disabled item does not.
+  if (props.disabled || props.href === '#') e.preventDefault()
+  if (!props.disabled) emit('click', e)
 }
 </script>
 
 <template>
-  <hr v-if="divider" class="dropdown-divider" />
-  <h6 v-else-if="header" class="dropdown-header">
-    <slot />
-  </h6>
+  <li v-if="divider"><hr class="dropdown-divider" /></li>
+  <li v-else-if="header">
+    <h6 class="dropdown-header"><slot /></h6>
+  </li>
   <li v-else>
     <a
       v-if="href !== undefined"
       :class="['dropdown-item', active && 'active', disabled && 'disabled']"
       :href="href"
-      @click.prevent="handleClick"
+      :aria-disabled="disabled ? 'true' : undefined"
+      @click="handleClick"
     >
       <slot />
     </a>
