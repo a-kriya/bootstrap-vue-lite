@@ -1,21 +1,79 @@
+import {Modal} from 'bootstrap'
 import {createApp, h, ref} from 'vue'
 
 import BsModal from './BsModal.vue'
+import {modalControls} from './registry'
+import type {AlertOptions, ConfirmOptions, ConfirmResult} from './types'
 
-export interface ConfirmOptions {
-  title?: string
-  body?: string
-  size?: '' | 'sm' | 'lg' | 'xl'
-  centered?: boolean
-  scrollable?: boolean
-  staticBackdrop?: boolean
-  confirmText?: string
-  cancelText?: string
-  confirmVariant?: string
-  cancelVariant?: string
+function open(opts: ConfirmOptions, withCancel: boolean): Promise<ConfirmResult> {
+  return new Promise((resolve) => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+
+    let result: ConfirmResult = 'cancel'
+    const show = ref(true)
+
+    const button = (variant: string, text: string, value: ConfirmResult) =>
+      h(
+        'button',
+        {
+          type: 'button',
+          class: `btn btn-${variant}`,
+          onClick: () => {
+            result = value
+            show.value = false
+          },
+        },
+        text
+      )
+
+    const app = createApp({
+      setup() {
+        const onHidden = () => {
+          app.unmount()
+          host.remove()
+          resolve(result)
+        }
+
+        return () =>
+          h(
+            BsModal,
+            {
+              'modelValue': show.value,
+              'onUpdate:modelValue': (v: boolean) => (show.value = v),
+              'title': opts.title,
+              'size': opts.size,
+              'centered': opts.centered,
+              'scrollable': opts.scrollable,
+              'backdrop': opts.backdrop,
+              'staticBackdrop': opts.staticBackdrop,
+              'keyboard': opts.keyboard,
+              'noFade': opts.noFade,
+              'noCloseButton': opts.noCloseButton,
+              'classes': opts.classes,
+              onHidden,
+            },
+            {
+              // A string body is a text node, never markup.
+              default: () => (typeof opts.body === 'function' ? opts.body() : opts.body),
+              footer: () => [
+                withCancel &&
+                  button(opts.cancelVariant ?? 'secondary', opts.cancelText ?? 'Cancel', 'cancel'),
+                button(opts.confirmVariant ?? 'primary', opts.confirmText ?? 'OK', 'confirm'),
+              ],
+            }
+          )
+      },
+    })
+    app.mount(host)
+  })
 }
 
-export type ConfirmResult = 'confirm' | 'cancel'
+function controls(id: string) {
+  const el = document.getElementById(id)
+  if (!el) return null
+  return modalControls.get(el) ?? Modal.getInstance(el)
+}
 
 /**
  * Programmatic modal API.
@@ -24,74 +82,27 @@ export type ConfirmResult = 'confirm' | 'cancel'
  *   const modal = useModal()
  *   const result = await modal.confirm({ title: 'Delete?', body: 'Sure?' })
  *   if (result === 'confirm') { ... }
+ *
+ *   modal.show('settings')   // opens <BsModal id="settings">, wherever it is rendered
  */
 export function useModal() {
-  function confirm(opts: ConfirmOptions = {}): Promise<ConfirmResult> {
-    return new Promise((resolve) => {
-      const host = document.createElement('div')
-      document.body.appendChild(host)
+  /** Asks a question. Resolves to `'confirm'`, or to `'cancel'` however else it is closed. */
+  const confirm = (opts: ConfirmOptions = {}) => open(opts, true)
 
-      let result: ConfirmResult = 'cancel'
-      const show = ref(true)
-
-      const app = createApp({
-        setup() {
-          const onConfirm = () => {
-            result = 'confirm'
-            show.value = false
-          }
-          const onCancel = () => {
-            result = 'cancel'
-            show.value = false
-          }
-          const onHidden = () => {
-            app.unmount()
-            host.remove()
-            resolve(result)
-          }
-
-          return () =>
-            h(
-              BsModal,
-              {
-                'modelValue': show.value,
-                'onUpdate:modelValue': (v: boolean) => (show.value = v),
-                'title': opts.title,
-                'size': opts.size,
-                'centered': opts.centered,
-                'scrollable': opts.scrollable,
-                'staticBackdrop': opts.staticBackdrop,
-                onHidden,
-              },
-              {
-                default: () => h('div', {innerHTML: opts.body ?? ''}),
-                footer: () => [
-                  h(
-                    'button',
-                    {
-                      type: 'button',
-                      class: `btn btn-${opts.cancelVariant ?? 'secondary'}`,
-                      onClick: onCancel,
-                    },
-                    opts.cancelText ?? 'Cancel'
-                  ),
-                  h(
-                    'button',
-                    {
-                      type: 'button',
-                      class: `btn btn-${opts.confirmVariant ?? 'primary'}`,
-                      onClick: onConfirm,
-                    },
-                    opts.confirmText ?? 'OK'
-                  ),
-                ],
-              }
-            )
-        },
-      })
-      app.mount(host)
-    })
+  /** Shows a message with a single button. Resolves once it is closed. */
+  const alert = async (opts: AlertOptions = {}) => {
+    await open(opts, false)
   }
 
-  return {confirm}
+  /** Opens the modal whose element has the given `id`. */
+  const show = (id: string) => {
+    controls(id)?.show()
+  }
+
+  /** Closes the modal whose element has the given `id`. */
+  const hide = (id: string) => {
+    controls(id)?.hide()
+  }
+
+  return {confirm, alert, show, hide}
 }

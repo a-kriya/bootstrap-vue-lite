@@ -1,38 +1,33 @@
 <script setup lang="ts">
 import type {Modal} from 'bootstrap'
-import {ref, computed, watch, nextTick, onMounted, onBeforeUnmount} from 'vue'
-import type {ClassValue} from 'vue'
+import {ref, computed, watch, nextTick, onMounted, useId} from 'vue'
 
+import {bindEvents} from '../core/events'
+import {flushTransition} from '../core/instance'
 import {useBootstrapInstance} from '../core/useBootstrap'
+import {modalControls} from './registry'
+import type {BsModalProps} from './types'
 
-type ModalPart = 'root' | 'dialog' | 'content' | 'header' | 'body' | 'footer'
+// The root is a <Teleport>, so attributes are forwarded to `.modal` explicitly.
+defineOptions({inheritAttrs: false})
 
-const props = withDefaults(
-  defineProps<{
-    modelValue?: boolean
-    title?: string
-    size?: '' | 'sm' | 'lg' | 'xl'
-    staticBackdrop?: boolean
-    centered?: boolean
-    scrollable?: boolean
-    fullscreen?: boolean | string
-    noCloseButton?: boolean
-    teleportTo?: string
-    classes?: Partial<Record<ModalPart, ClassValue>>
-  }>(),
-  {
-    modelValue: false,
-    title: '',
-    size: '',
-    staticBackdrop: false,
-    centered: false,
-    scrollable: false,
-    fullscreen: false,
-    noCloseButton: false,
-    teleportTo: 'body',
-    classes: () => ({}),
-  }
-)
+const props = withDefaults(defineProps<BsModalProps>(), {
+  modelValue: false,
+  title: '',
+  size: '',
+  backdrop: true,
+  staticBackdrop: false,
+  keyboard: true,
+  focus: true,
+  centered: false,
+  scrollable: false,
+  fullscreen: false,
+  noCloseButton: false,
+  noFade: false,
+  lazy: false,
+  teleportTo: 'body',
+  classes: () => ({}),
+})
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
@@ -43,66 +38,169 @@ const emit = defineEmits<{
   'hide-prevented': [event: Event]
 }>()
 
-const titleId = `modal-title-${Math.random().toString(36).slice(2, 9)}`
-const elRef = ref<HTMLElement | null>(null)
-const bsOptions = ref({
-  backdrop: props.staticBackdrop ? 'static' : true,
-})
+defineSlots<{
+  header?(props: {hide: () => void}): any
+  default?(props: {hide: () => void}): any
+  footer?(props: {hide: () => void}): any
+}>()
 
-const {instance, isReady} = useBootstrapInstance<Modal>(elRef, 'Modal', bsOptions)
+type Phase = 'show' | 'shown' | 'hide' | 'hidden'
+
+const titleId = useId()
+const elRef = ref<HTMLElement | null>(null)
+
+// Mirrors Bootstrap's `show` class, so that a class change coming from the parent does not
+// remove it (Vue rewrites the whole class attribute).
+const isOpen = ref(false)
+// With `lazy`, the slots exist only from the request to open until the modal is hidden.
+const active = ref(false)
+
+let phase: Phase | undefined
+// Bootstrap ignores show() while the modal is closing and hide() while it is opening. A
+// request made at such a moment is kept here and applied when the transition has ended.
+let pending: 'show' | 'hide' | undefined
+let unbind = () => {}
+
+const {instance} = useBootstrapInstance<Modal>(
+  elRef,
+  'Modal',
+  {
+    backdrop: props.staticBackdrop ? 'static' : props.backdrop,
+    keyboard: props.keyboard,
+    focus: props.focus,
+  },
+  {dispose: teardown}
+)
+
+async function show() {
+  if (phase === 'hide') {
+    pending = 'show'
+    return
+  }
+  pending = undefined
+  if (props.lazy && !active.value) {
+    // Render the content before Bootstrap shows the modal, so that it is there for `shown`.
+    active.value = true
+    await nextTick()
+  }
+  instance.value?.show()
+}
+
+function hide() {
+  if (phase === 'show') {
+    pending = 'hide'
+    return
+  }
+  pending = undefined
+  instance.value?.hide()
+}
+
+const toggle = () => (phase === 'show' || phase === 'shown' ? hide() : show())
 
 // v-model → Bootstrap
 watch(
   () => props.modelValue,
-  async (show) => {
-    await nextTick()
-    if (!instance.value) return
-    const inst = instance.value as any
-    if (show) inst.show()
-    else inst.hide()
-  }
+  (value) =>
+    nextTick(() => {
+      if (props.modelValue !== value) return
+      if (value) show()
+      else hide()
+    })
 )
 
-// Show modal once the Bootstrap instance exists (after mount)
-watch(isReady, (ready) => {
-  if (ready && props.modelValue) {
-    ;(instance.value as any)?.show()
-  }
-})
-
-// Bootstrap events → v-model
-const eventHandlers: Array<[string, EventListener]> = []
-
 onMounted(() => {
-  if (!elRef.value) return
-  const events = ['show', 'shown', 'hide', 'hidden'] as const
-  for (const evt of events) {
-    const eventName = evt + '.bs.modal'
-    const handler = (e: Event) => {
-      elRef.value!.dataset.status = evt
-      emit(evt as any, e)
-      if (evt === 'shown') emit('update:modelValue', true)
-      if (evt === 'hidden') emit('update:modelValue', false)
+  const el = elRef.value
+  if (!el) return
+
+  // Bootstrap events → v-model
+  unbind = bindEvents(
+    el,
+    'modal',
+    ['show', 'shown', 'hide', 'hidden', 'hidePrevented'] as const,
+    (evt, e) => {
+      if (evt === 'hidePrevented') {
+        el.dataset.status = 'hide-prevented'
+        emit('hide-prevented', e)
+        return
+      }
+
+      // `shown` and `hidden` cannot be cancelled, so the phase is known before listeners
+      // run; one of them may unmount this modal, and teardown has to see where it stands.
+      if (evt === 'shown' || evt === 'hidden') phase = evt
+
+      emit(evt as 'show', e)
+
+      if (e.defaultPrevented) {
+        // A listener cancelled the change, so the modal stays as it was. Bring v-model back
+        // in line if it asked for the change.
+        if (evt === 'show') {
+          active.value = false
+          if (props.modelValue) emit('update:modelValue', false)
+        } else if (!props.modelValue) {
+          emit('update:modelValue', true)
+        }
+        return
+      }
+
+      phase = evt
+      el.dataset.status = evt
+
+      if (evt === 'show') {
+        active.value = true
+      } else if (evt === 'shown') {
+        isOpen.value = true
+        if (pending === 'hide') hide()
+        else emit('update:modelValue', true)
+      } else if (evt === 'hide') {
+        isOpen.value = false
+      } else {
+        // Bootstrap assumes one modal at a time and has just unlocked the page. Keep it
+        // marked as locked while a modal underneath this one is still open.
+        if (document.querySelector('.modal.show')) document.body.classList.add('modal-open')
+        if (pending === 'show') {
+          show()
+        } else {
+          active.value = false
+          emit('update:modelValue', false)
+        }
+      }
     }
-    elRef.value.addEventListener(eventName, handler)
-    eventHandlers.push([eventName, handler])
-  }
+  )
 
-  const hidePreventedName = 'hidePrevented.bs.modal'
-  const hidePreventedHandler = (e: Event) => {
-    elRef.value!.dataset.status = 'hide-prevented'
-    emit('hide-prevented', e)
-  }
-  elRef.value.addEventListener(hidePreventedName, hidePreventedHandler)
-  eventHandlers.push([hidePreventedName, hidePreventedHandler])
+  modalControls.set(el, {show, hide})
+
+  if (props.modelValue) show()
 })
 
-onBeforeUnmount(() => {
-  if (!elRef.value) return
-  for (const [eventName, handler] of eventHandlers) {
-    elRef.value.removeEventListener(eventName, handler)
+// Disposing an open modal would skip Bootstrap's own cleanup (backdrop, scroll lock on
+// <body>), so an open modal is closed first and disposed once it reports `hidden`.
+function teardown(modal: Modal, el: HTMLElement) {
+  unbind()
+  modalControls.delete(el)
+
+  const once = (event: string, fn: () => void) => {
+    const listener = (e: Event) => {
+      if (e.target !== el) return
+      el.removeEventListener(event, listener)
+      fn()
+    }
+    el.addEventListener(event, listener)
   }
-})
+
+  if (!phase || phase === 'hidden') {
+    modal.dispose()
+    return
+  }
+
+  once('hidden.bs.modal', () => modal.dispose())
+  if (phase === 'show') {
+    // Still opening: Bootstrap ignores hide() until it has finished.
+    once('shown.bs.modal', () => modal.hide())
+    flushTransition(el.querySelector('.modal-dialog'))
+  } else if (phase === 'shown') {
+    modal.hide()
+  }
+}
 
 const dialogClasses = computed(() =>
   [
@@ -118,31 +216,27 @@ const dialogClasses = computed(() =>
   ].filter(Boolean)
 )
 
-const show = () => (instance.value as any)?.show()
-const hide = () => (instance.value as any)?.hide()
-const toggle = () => (instance.value as any)?.toggle()
-
 defineExpose({show, hide, toggle})
 </script>
 
 <template>
   <Teleport :to="teleportTo">
+    <!-- `role`, `aria-modal` and `aria-hidden` are managed by Bootstrap as the modal opens and closes. -->
     <div
+      v-bind="$attrs"
       ref="elRef"
-      :class="['modal', 'fade', classes.root]"
+      :class="['modal', {fade: !noFade, show: isOpen}, classes.root]"
       tabindex="-1"
-      :aria-hidden="!modelValue"
-      role="dialog"
-      aria-modal="true"
-      :aria-labelledby="titleId"
+      aria-hidden="true"
+      :aria-labelledby="title && !$slots.header ? titleId : undefined"
     >
       <div :class="[dialogClasses, classes.dialog]">
-        <div :class="['modal-content', classes.content]">
+        <div v-if="!lazy || active" :class="['modal-content', classes.content]">
           <div
             v-if="title || $slots.header || !noCloseButton"
             :class="['modal-header', classes.header]"
           >
-            <slot name="header">
+            <slot name="header" :hide="hide">
               <h5 :id="titleId" class="modal-title">{{ title }}</h5>
             </slot>
             <button
@@ -154,10 +248,10 @@ defineExpose({show, hide, toggle})
             />
           </div>
           <div :class="['modal-body', classes.body]">
-            <slot />
+            <slot :hide="hide" />
           </div>
           <div v-if="$slots.footer" :class="['modal-footer', classes.footer]">
-            <slot name="footer" />
+            <slot name="footer" :hide="hide" />
           </div>
         </div>
       </div>
