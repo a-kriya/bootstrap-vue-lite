@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type {Modal} from 'bootstrap'
+import {Modal} from 'bootstrap'
 import {ref, computed, watch, nextTick, onMounted, useId} from 'vue'
 
 import {bindEvents} from '../core/events'
@@ -60,6 +60,40 @@ let phase: Phase | undefined
 // request made at such a moment is kept here and applied when the transition has ended.
 let pending: 'show' | 'hide' | undefined
 let unbind = () => {}
+
+// Bootstrap handles one modal at a time: one opened over another fights it for the focus,
+// and leaves it without its focus trap afterwards. So while this modal is open, the ones
+// under it are made inert and their focus traps are switched off; when it closes, they get
+// both back, and the focus returns to where it was.
+let covered: HTMLElement[] = []
+let focusedBefore: Element | null = null
+
+// Bootstrap has no public way to pause a modal's focus trap. If this internal goes away,
+// the modals underneath are still inert; only their Tab trapping is no longer restored.
+const focusTrap = (el: HTMLElement) =>
+  (Modal.getInstance(el) as {_focustrap?: {activate(): void; deactivate(): void}} | null)
+    ?._focustrap
+
+function cover(el: HTMLElement) {
+  focusedBefore = document.activeElement
+  covered = Array.from(document.querySelectorAll<HTMLElement>('.modal.show')).filter(
+    (other) => other !== el && !other.inert
+  )
+  for (const other of covered) {
+    focusTrap(other)?.deactivate()
+    other.inert = true
+  }
+}
+
+function uncover() {
+  for (const other of covered) {
+    other.inert = false
+    focusTrap(other)?.activate()
+  }
+  covered = []
+  if (focusedBefore instanceof HTMLElement && focusedBefore.isConnected) focusedBefore.focus()
+  focusedBefore = null
+}
 
 const {instance} = useBootstrapInstance<Modal>(
   elRef,
@@ -147,6 +181,7 @@ onMounted(() => {
 
       if (evt === 'show') {
         active.value = true
+        cover(el)
       } else if (evt === 'shown') {
         isOpen.value = true
         if (pending === 'hide') hide()
@@ -157,6 +192,7 @@ onMounted(() => {
         // Bootstrap assumes one modal at a time and has just unlocked the page. Keep it
         // marked as locked while a modal underneath this one is still open.
         if (document.querySelector('.modal.show')) document.body.classList.add('modal-open')
+        uncover()
         if (pending === 'show') {
           show()
         } else {
@@ -177,6 +213,7 @@ onMounted(() => {
 function teardown(modal: Modal, el: HTMLElement) {
   unbind()
   modalControls.delete(el)
+  uncover()
 
   const once = (event: string, fn: () => void) => {
     const listener = (e: Event) => {

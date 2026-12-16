@@ -94,6 +94,10 @@ Toasts pushed through `useToast()` are rendered by `<BsToaster>`. Mount one in y
 A string passed as the `body` of `confirm()` or `alert()` is shown as text. Pass a VNode or a
 render function for markup.
 
+A modal can be opened while another one is open, for example `confirm()` called from inside a
+modal. The new one takes the focus and the Escape key; the one underneath cannot be used until
+it closes, and then gets the focus back.
+
 ### Option 4: Directive
 
 ```vue

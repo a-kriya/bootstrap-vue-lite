@@ -16,6 +16,7 @@ const showFullscreen = ref(false)
 const showPlain = ref(false)
 const showLazy = ref(false)
 const showGuarded = ref(false)
+const showEditor = ref(false)
 const allowClose = ref(false)
 
 function handleBasicSave() {
@@ -37,6 +38,11 @@ async function handleConfirmDelete() {
   })
   if (result === 'confirm') toast.error('Item deleted.')
   else toast.info('Cancelled.')
+}
+
+async function handleDiscard() {
+  const result = await modal.confirm({body: 'Discard your changes?', confirmText: 'Discard'})
+  if (result === 'confirm') showEditor.value = false
 }
 
 async function handleAlert() {
@@ -189,6 +195,26 @@ async function handleAlert() {
         body is rendered as text; pass a VNode or a render function for markup.
       </p>
       <button class="btn btn-danger" @click="handleConfirmDelete">Delete item…</button>
+    </section>
+
+    <section>
+      <h3 class="h5">A confirmation over an open modal</h3>
+      <p class="text-body-secondary small mb-3">
+        <code>confirm()</code> can be called while a modal is open. The question takes the focus and
+        Escape; the modal underneath stays open and gets them back afterwards.
+      </p>
+      <button id="open-editor" class="btn btn-outline-primary" @click="showEditor = true">
+        Open editor
+      </button>
+      <BsModal id="editor" v-model="showEditor" title="Editor">
+        <input class="form-control" placeholder="Type something" />
+        <template #footer>
+          <button id="editor-discard" class="btn btn-outline-danger" @click="handleDiscard">
+            Discard…
+          </button>
+          <button class="btn btn-primary" @click="showEditor = false">Save</button>
+        </template>
+      </BsModal>
     </section>
 
     <section>
