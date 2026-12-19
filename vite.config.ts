@@ -46,6 +46,7 @@ export default defineConfig(({command, mode}) => {
           'collapse/index': resolve(__dirname, 'src/collapse/index.ts'),
           'dropdown/index': resolve(__dirname, 'src/dropdown/index.ts'),
           'modal/index': resolve(__dirname, 'src/modal/index.ts'),
+          'offcanvas/index': resolve(__dirname, 'src/offcanvas/index.ts'),
           'popover/index': resolve(__dirname, 'src/popover/index.ts'),
           'toast/index': resolve(__dirname, 'src/toast/index.ts'),
           'tooltip/index': resolve(__dirname, 'src/tooltip/index.ts'),

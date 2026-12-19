@@ -45,6 +45,10 @@
       "types": "./dist/modal/index.d.ts",
       "import": "./dist/modal/index.js"
     },
+    "./offcanvas": {
+      "types": "./dist/offcanvas/index.d.ts",
+      "import": "./dist/offcanvas/index.js"
+    },
     "./dropdown": {
       "types": "./dist/dropdown/index.d.ts",
       "import": "./dist/dropdown/index.js"

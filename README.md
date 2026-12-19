@@ -98,6 +98,10 @@ A modal can be opened while another one is open, for example `confirm()` called 
 modal. The new one takes the focus and the Escape key; the one underneath cannot be used until
 it closes, and then gets the focus back.
 
+`BsOffcanvas` takes the same `v-model`, `title`, `lazy` and `backdrop` as `BsModal`, plus
+`placement` (`start`, `end`, `top`, `bottom`) and Bootstrap's `scroll`. Opening a modal over an
+open offcanvas is not supported: both trap the focus.
+
 ### Option 4: Directive
 
 ```vue
@@ -122,18 +126,19 @@ reactive, also while the tip is showing. In the Options API, register a directiv
 
 ## Components
 
-| Package     | Components                                 | Directive      | Composable      |
-| ----------- | ------------------------------------------ | -------------- | --------------- |
-| `/collapse` | `BsCollapse`                               | —              | `useCollapse()` |
-| `/dropdown` | `BsDropdown`, `BsDropdownItem`             | —              | —               |
-| `/modal`    | `BsModal`                                  | —              | `useModal()`    |
-| `/popover`  | —                                          | `v-bs-popover` | —               |
-| `/toast`    | `BsToast`, `BsToastContainer`, `BsToaster` | —              | `useToast()`    |
-| `/tooltip`  | —                                          | `v-bs-tooltip` | —               |
+| Package      | Components                                 | Directive      | Composable      |
+| ------------ | ------------------------------------------ | -------------- | --------------- |
+| `/collapse`  | `BsCollapse`                               | —              | `useCollapse()` |
+| `/dropdown`  | `BsDropdown`, `BsDropdownItem`             | —              | —               |
+| `/modal`     | `BsModal`                                  | —              | `useModal()`    |
+| `/offcanvas` | `BsOffcanvas`                              | —              | —               |
+| `/popover`   | —                                          | `v-bs-popover` | —               |
+| `/toast`     | `BsToast`, `BsToastContainer`, `BsToaster` | —              | `useToast()`    |
+| `/tooltip`   | —                                          | `v-bs-tooltip` | —               |
 
 Every component that wraps a Bootstrap JS instance exposes a `data-status` attribute
 on its root element reflecting the current transition state (`show` / `shown` /
-`hide` / `hidden`, plus `hide-prevented` on modals). This is useful for CSS
+`hide` / `hidden`, plus `hide-prevented` on modals and offcanvases). This is useful for CSS
 targeting and E2E tests. The directives set `data-tooltip-status` and
 `data-popover-status` on their host element instead, since that element may already
 carry a component's `data-status`.

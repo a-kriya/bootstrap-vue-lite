@@ -6,6 +6,7 @@ import {BsToaster} from '../src/toast/index'
 import CollapseExamples from './examples/CollapseExamples.vue'
 import DropdownExamples from './examples/DropdownExamples.vue'
 import ModalExamples from './examples/ModalExamples.vue'
+import OffcanvasExamples from './examples/OffcanvasExamples.vue'
 import PopoverExamples from './examples/PopoverExamples.vue'
 import ToastExamples from './examples/ToastExamples.vue'
 import TooltipExamples from './examples/TooltipExamples.vue'
@@ -13,6 +14,7 @@ import TooltipExamples from './examples/TooltipExamples.vue'
 const tabs = [
   {id: 'dropdown', label: 'Dropdown', component: DropdownExamples},
   {id: 'modal', label: 'Modal', component: ModalExamples},
+  {id: 'offcanvas', label: 'Offcanvas', component: OffcanvasExamples},
   {id: 'toast', label: 'Toast', component: ToastExamples},
   {id: 'collapse', label: 'Collapse', component: CollapseExamples},
   {id: 'tooltip', label: 'Tooltip', component: TooltipExamples},
