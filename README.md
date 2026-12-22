@@ -33,8 +33,8 @@ import 'bootstrap/dist/css/bootstrap.min.css'
 
 ```vue
 <script setup lang="ts">
-import {ref} from 'vue'
 import {BsModal} from 'bootstrap-vue-lite/modal'
+import {ref} from 'vue'
 
 const show = ref(false)
 </script>
@@ -50,8 +50,8 @@ const show = ref(false)
 ### Option 2: Plugin (global registration)
 
 ```ts
-import {createApp} from 'vue'
 import {ModalPlugin} from 'bootstrap-vue-lite/modal'
+import {createApp} from 'vue'
 
 const app = createApp(App)
 app.use(ModalPlugin)
@@ -60,9 +60,9 @@ app.use(ModalPlugin)
 ### Option 3: Composable (programmatic)
 
 ```ts
-import {useToast} from 'bootstrap-vue-lite/toast'
-import {useModal} from 'bootstrap-vue-lite/modal'
 import {useCollapse} from 'bootstrap-vue-lite/collapse'
+import {useModal} from 'bootstrap-vue-lite/modal'
+import {useToast} from 'bootstrap-vue-lite/toast'
 
 const toast = useToast()
 const modal = useModal()
@@ -106,8 +106,8 @@ open offcanvas is not supported: both trap the focus.
 
 ```vue
 <script setup lang="ts">
-import {vBsTooltip} from 'bootstrap-vue-lite/tooltip'
 import {vBsPopover} from 'bootstrap-vue-lite/popover'
+import {vBsTooltip} from 'bootstrap-vue-lite/tooltip'
 </script>
 
 <template>
