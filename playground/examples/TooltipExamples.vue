@@ -55,6 +55,61 @@ const html = '<strong>Bold</strong> and <em>emphasis</em>'
     </section>
 
     <section>
+      <h3 class="h5">Lined up with an end</h3>
+      <p class="text-body-secondary small mb-3">
+        A side followed by <code>-start</code> or <code>-end</code>, as a modifier or as
+        <code>placement</code>. Bootstrap itself only has the four sides.
+      </p>
+      <div class="d-flex gap-2 flex-wrap">
+        <button
+          id="tip-bottom-start"
+          v-bs-tooltip.bottom-start="'Lined up with the start of the button'"
+          class="btn btn-outline-secondary px-5"
+        >
+          Bottom start
+        </button>
+        <button
+          id="tip-bottom-end"
+          v-bs-tooltip.bottom-end="'Lined up with the end of the button'"
+          class="btn btn-outline-secondary px-5"
+        >
+          Bottom end
+        </button>
+        <button
+          id="tip-right-start"
+          v-bs-tooltip="{title: 'Two lines,<br>from the top', html: true, placement: 'right-start'}"
+          class="btn btn-outline-secondary py-4"
+        >
+          Right start
+        </button>
+      </div>
+    </section>
+
+    <section>
+      <h3 class="h5">Interactive</h3>
+      <p class="text-body-secondary small mb-3">
+        With <code>.interactive</code> the tooltip stays open while the pointer is over it, so that
+        its text can be selected.
+      </p>
+      <div class="d-flex gap-2 flex-wrap">
+        <button
+          id="tip-interactive"
+          v-bs-tooltip.interactive="'Session 6f1d2c9a-41be, select me'"
+          class="btn btn-outline-secondary"
+        >
+          Interactive
+        </button>
+        <button
+          id="tip-interactive-click"
+          v-bs-tooltip.click.interactive="'Opened and closed by click'"
+          class="btn btn-outline-dark"
+        >
+          Interactive, by click
+        </button>
+      </div>
+    </section>
+
+    <section>
       <h3 class="h5">Options object and HTML</h3>
       <p class="text-body-secondary small mb-3">
         An object takes Bootstrap's own options, such as <code>customClass</code> and

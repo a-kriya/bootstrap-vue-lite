@@ -3,17 +3,24 @@ import type {DirectiveBinding, ObjectDirective, VNode} from 'vue'
 import {bindEvents} from './events'
 import {createInstance, flushTransition, getInstance} from './instance'
 
-export type TipPlacement = 'auto' | 'top' | 'bottom' | 'left' | 'right'
+export type TipSide = 'top' | 'bottom' | 'left' | 'right'
+/** A side, optionally lined up with one end of the element (`bottom-end`), or `auto`. */
+export type TipPlacement = 'auto' | TipSide | `${TipSide}-start` | `${TipSide}-end`
 export type TipTrigger = 'hover' | 'focus' | 'click' | 'manual'
-export type TipModifier = TipPlacement | TipTrigger | 'html'
+export type TipModifier = TipPlacement | TipTrigger | 'html' | 'interactive'
 
 /**
- * Options shared by the tooltip and popover directives. Apart from `disabled`, the names and
- * meanings are Bootstrap's own.
+ * Options shared by the tooltip and popover directives. The names and meanings are Bootstrap's
+ * own, apart from `disabled`, `interactive` and the `-start` / `-end` placements.
  */
 export interface TipOptions {
   /** Falls back to the element's `title` attribute when empty. */
   title?: string | null
+  /**
+   * Bootstrap's `top`, `bottom`, `left`, `right` and `auto`. A side can also take `-start` or
+   * `-end` (`bottom-end`) to line the tip up with that end of the element instead of its
+   * middle; that part is not Bootstrap's, and is handed to Popper.
+   */
   placement?: TipPlacement
   /** One or more of `hover`, `focus`, `click`, separated by spaces, or `manual`. */
   trigger?: string
@@ -32,6 +39,12 @@ export interface TipOptions {
   popperConfig?: object | ((defaultConfig: object) => object) | null
   /** Keeps the tip from showing. Not a Bootstrap option. */
   disabled?: boolean
+  /**
+   * Keeps the tip open while the pointer is over it, so that its text can be selected and its
+   * links followed. Hiding then waits a moment, for the pointer to cross from the element to
+   * the tip. Not a Bootstrap option.
+   */
+  interactive?: boolean
 }
 
 type TipKind = 'Tooltip' | 'Popover'
@@ -49,16 +62,69 @@ interface TipState {
   title: string
   content: string
   disabled: boolean
-  /** Constructor options. A change to any of them re-creates the instance. */
+  /**
+   * Bootstrap's constructor options, plus `interactive`. A change to any of them re-creates
+   * the instance.
+   */
   options: Record<string, unknown>
   /** The content last handed to Bootstrap, to tell real changes from re-renders. */
   applied: string
+  /** Hides the tip at once, also an interactive one that the pointer is over. */
+  hide: () => void
   unbind: () => void
 }
 
-const PLACEMENTS = ['auto', 'top', 'bottom', 'left', 'right'] as const
+const SIDES = ['top', 'bottom', 'left', 'right'] as const
+const PLACEMENTS: readonly TipPlacement[] = [
+  'auto',
+  ...SIDES,
+  ...SIDES.flatMap((side) => [`${side}-start`, `${side}-end`] as const),
+]
+// Bootstrap's own default for `fallbackPlacements`.
+const FALLBACK_SIDES = ['top', 'right', 'bottom', 'left'] as const
 const TRIGGERS = ['hover', 'focus', 'click', 'manual'] as const
 const STATUS_EVENTS = ['show', 'shown', 'hide', 'hidden'] as const
+
+/**
+ * How long, in milliseconds, an interactive tip waits before hiding: the time the pointer has
+ * to get from the element to the tip, or back.
+ */
+const INTERACTIVE_GRACE = 100
+
+const isRTL = () => document.documentElement.dir === 'rtl'
+
+/**
+ * Bootstrap only knows the four sides (and mirrors `left` / `right` in RTL). For a placement
+ * with `-start` or `-end`, this returns options that give Bootstrap the side and have Popper
+ * do the alignment; other options are returned as they are.
+ */
+function withAlignment(options: Record<string, unknown>): Record<string, unknown> {
+  const {placement, popperConfig} = options
+  const match = typeof placement === 'string' ? /^(\w+)-(start|end)$/.exec(placement) : null
+  if (!match) return options
+  const side = match[1] as TipSide
+  const align = match[2] as 'start' | 'end'
+
+  // Popper's sides and ends are physical: `start` is the left or the top one.
+  const aligned = () => {
+    if (!isRTL()) return `${side}-${align}`
+    if (side === 'top' || side === 'bottom') return `${side}-${align === 'start' ? 'end' : 'start'}`
+    return `${side === 'left' ? 'right' : 'left'}-${align}`
+  }
+
+  return {
+    ...options,
+    placement: side,
+    // Keep the alignment when the tip has to flip to another side.
+    fallbackPlacements: options.fallbackPlacements ?? FALLBACK_SIDES.map((s) => `${s}-${align}`),
+    popperConfig: (defaults: object) => {
+      const config = {...defaults, placement: aligned()}
+      return typeof popperConfig === 'function'
+        ? popperConfig(config)
+        : {...config, ...(popperConfig as object | null | undefined)}
+    },
+  }
+}
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && Object.getPrototypeOf(v) === Object.prototype
@@ -108,6 +174,7 @@ export function createTipDirective<V>(kind: TipKind): ObjectDirective<HTMLElemen
     const triggers = TRIGGERS.filter((t) => modifiers[t])
     if (triggers.length) options.trigger = triggers.join(' ')
     if (modifiers.html) options.html = true
+    if (modifiers.interactive) options.interactive = true
     for (const [key, v] of Object.entries(rest)) {
       if (v !== undefined) options[key] = v
     }
@@ -141,18 +208,98 @@ export function createTipDirective<V>(kind: TipKind): ObjectDirective<HTMLElemen
     el.removeAttribute('title')
   }
 
+  /**
+   * Makes the tip of `el` stay open while the pointer is over it. Bootstrap hides a tip as
+   * soon as the pointer leaves the element, so every hide it starts is put off for a moment,
+   * and dropped if the pointer has reached the tip, or is back on the element, by then.
+   */
+  function keepOpenWhileHovered(el: HTMLElement) {
+    let tip: HTMLElement | null = null
+    let overTip = false
+    let hiding = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+
+    const hide = () => {
+      clearTimeout(timer)
+      hiding = true
+      getInstance<TipInstance>(el, kind)?.hide()
+      hiding = false
+    }
+    const hideSoon = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        if (!overTip) hide()
+      }, INTERACTIVE_GRACE)
+    }
+    const cancel = () => clearTimeout(timer)
+    const onTipEnter = () => {
+      overTip = true
+      cancel()
+    }
+    const onTipLeave = () => {
+      overTip = false
+      hideSoon()
+    }
+    const unwatch = () => {
+      tip?.removeEventListener('mouseenter', onTipEnter)
+      tip?.removeEventListener('mouseleave', onTipLeave)
+      tip = null
+      overTip = false
+    }
+
+    // Back on the element (or focused again): Bootstrap keeps the tip, and so must we.
+    el.addEventListener('mouseenter', cancel)
+    el.addEventListener('focusin', cancel)
+
+    return {
+      hide,
+      /** Called for each tip element Bootstrap adds to the page. */
+      watch() {
+        unwatch()
+        tip = tipOf(el)
+        tip?.addEventListener('mouseenter', onTipEnter)
+        tip?.addEventListener('mouseleave', onTipLeave)
+      },
+      /** Puts off a hide that Bootstrap is starting. False for the one this asked for. */
+      putOff(e: Event) {
+        if (hiding) return false
+        e.preventDefault()
+        hideSoon()
+        return true
+      },
+      stop() {
+        cancel()
+        unwatch()
+        el.removeEventListener('mouseenter', cancel)
+        el.removeEventListener('focusin', cancel)
+      },
+    }
+  }
+
   function create(el: HTMLElement, state: TipState) {
+    const {interactive, ...options} = state.options
     const instance = createInstance<TipInstance>(el, kind, {
-      ...state.options,
+      ...withAlignment(options),
       // Read by Bootstrap each time the tip is about to show.
       title: () => state.title,
       ...(kind === 'Popover' ? {content: () => state.content} : {}),
     })
     if (state.disabled) instance.disable()
     state.applied = JSON.stringify(contentOf(el, state))
-    state.unbind = bindEvents(el, name, STATUS_EVENTS, (event) => {
+
+    const hover = interactive ? keepOpenWhileHovered(el) : null
+    const unbindStatus = bindEvents(el, name, STATUS_EVENTS, (event, e) => {
+      // A hide that was put off has not started: the status stays as it is.
+      if (event === 'hide' && hover?.putOff(e)) return
       el.dataset[statusKey] = event
     })
+    const unbindInserted = hover ? bindEvents(el, name, ['inserted'] as const, hover.watch) : null
+    state.hide = hover ? hover.hide : () => getInstance<TipInstance>(el, kind)?.hide()
+    state.unbind = () => {
+      unbindStatus()
+      unbindInserted?.()
+      hover?.stop()
+    }
   }
 
   function destroy(el: HTMLElement, state: TipState) {
@@ -179,7 +326,7 @@ export function createTipDirective<V>(kind: TipKind): ObjectDirective<HTMLElemen
 
     const isShowing = !!tipOf(el)?.classList.contains('show')
     const isEmpty = Object.values(content).every((text) => !text)
-    if (isShowing && isEmpty) instance.hide()
+    if (isShowing && isEmpty) state.hide()
 
     // Once used, the content given to setContent() takes precedence over the options, so it
     // is called on every change. For a tip that is showing, Bootstrap swaps in a new tip
@@ -200,7 +347,7 @@ export function createTipDirective<V>(kind: TipKind): ObjectDirective<HTMLElemen
   return {
     // Not `created`: Bootstrap looks up the element's ancestors (a surrounding modal).
     mounted(el, binding) {
-      const state: TipState = {...parse(binding), applied: '', unbind: () => {}}
+      const state: TipState = {...parse(binding), applied: '', hide: () => {}, unbind: () => {}}
       states.set(el, state)
       create(el, state)
     },
@@ -229,7 +376,7 @@ export function createTipDirective<V>(kind: TipKind): ObjectDirective<HTMLElemen
       if (state.disabled !== next.disabled) {
         state.disabled = next.disabled
         if (next.disabled) {
-          instance.hide()
+          state.hide()
           instance.disable()
         } else {
           instance.enable()

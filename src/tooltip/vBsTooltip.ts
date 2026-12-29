@@ -12,8 +12,9 @@ export type TooltipValue = string | TooltipOptions | null | undefined
  *   <button v-bs-tooltip.bottom.html="{title: label, customClass: 'wide'}">…</button>
  *   <button v-bs-tooltip title="Read from the attribute">…</button>
  *
- * Modifiers: a placement (`top`, `bottom`, `left`, `right`, `auto`), triggers (`hover`,
- * `focus`, `click`, `manual`) and `html`. The host element gets a `data-tooltip-status`
- * attribute (`show` / `shown` / `hide` / `hidden`).
+ * Modifiers: a placement (`top`, `bottom`, `left`, `right`, `auto`, or a side with `-start` /
+ * `-end`, as in `bottom-end`), triggers (`hover`, `focus`, `click`, `manual`), `html`, and
+ * `interactive` (the tooltip stays open while the pointer is over it). The host element gets
+ * a `data-tooltip-status` attribute (`show` / `shown` / `hide` / `hidden`).
  */
 export const vBsTooltip = createTipDirective<TooltipValue>('Tooltip')

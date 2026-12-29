@@ -119,10 +119,19 @@ import {vBsTooltip} from 'bootstrap-vue-lite/tooltip'
 ```
 
 The value is a string (the tooltip's title, the popover's content) or an object of Bootstrap's
-own options, plus `disabled`. Modifiers set the placement (`top`, `bottom`, `left`, `right`,
-`auto`), the triggers (`hover`, `focus`, `click`, `manual`) and `html`. Titles and content are
-reactive, also while the tip is showing. In the Options API, register a directive with
-`directives: {BsTooltip: vBsTooltip}`, or globally with `app.use(TooltipPlugin)`.
+own options, plus `disabled` and `interactive`. Modifiers set the placement (`top`, `bottom`,
+`left`, `right`, `auto`), the triggers (`hover`, `focus`, `click`, `manual`), `html` and
+`interactive`. Titles and content are reactive, also while the tip is showing. In the Options
+API, register a directive with `directives: {BsTooltip: vBsTooltip}`, or globally with
+`app.use(TooltipPlugin)`.
+
+Two things go beyond Bootstrap's own options:
+
+- A placement can line the tip up with one end of the element instead of its middle: a side
+  followed by `-start` or `-end`, as in `v-bs-tooltip.bottom-end` or `{placement: 'top-start'}`.
+- `interactive` keeps the tip open while the pointer is over it, so that its text can be
+  selected and its links followed. Such a tip hides a moment (100 ms) after the pointer leaves,
+  which is the time the pointer has to get from the element to the tip.
 
 ## Components
 
